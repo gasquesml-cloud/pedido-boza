@@ -225,9 +225,30 @@ async function lerPedido() {
   if (!ped || !ped.i || !ped.i.length) throw new Error("O pedido veio vazio.");
   return ped;
 }
+// Retornáveis (BI Automático): o botão "Guardar retornáveis" deixa os itens guardados neste navegador;
+// o próximo "Exportar pedido" do MESMO fornecedor, em até 3 horas, junta tudo num gabarito só (igual ao Gerar Pedido ERP).
+var JANELA_RET_MS = 3 * 60 * 60 * 1000;
+function chaveRet(e) { return "boza_retornaveis_" + String(e || ""); }
+function fecharDepois(ms) { setTimeout(function () { window.close(); }, ms); }
 async function principal() {
   var ped = await lerPedido();
   try { history.replaceState(null, "", location.pathname); } catch (e) { }
+  if (ped.r) {
+    try { localStorage.setItem(chaveRet(ped.e), JSON.stringify({ t: Date.now(), i: ped.i })); }
+    catch (e) { throw new Error("Este navegador não deixou guardar os retornáveis."); }
+    mostrar("Retornáveis guardados ✓", ped.i.length + " itens do fornecedor " + ped.e + ". Agora clique em “Exportar pedido”: eles entram no mesmo gabarito.");
+    fecharDepois(2500);
+    return;
+  }
+  var juntados = 0;
+  try {
+    var guardado = JSON.parse(localStorage.getItem(chaveRet(ped.e)) || "null");
+    if (guardado && guardado.i && Date.now() - guardado.t <= JANELA_RET_MS) {
+      var tem = {}; ped.i.forEach(function (it) { tem[String(it[0])] = true; });
+      guardado.i.forEach(function (it) { if (!tem[String(it[0])]) { ped.i.push(it); tem[String(it[0])] = true; juntados++; } });
+    }
+    if (guardado && !ped.teste) localStorage.removeItem(chaveRet(ped.e));
+  } catch (e) { }
   var d = new Date();
   var nome = (ped.b || "Pedido") + " " + dois(d.getDate()) + "-" + dois(d.getMonth() + 1) + "-" + d.getFullYear() + " " + dois(d.getHours()) + "h" + dois(d.getMinutes()) + ".xlsx";
   nome = nome.replace(/[\\/:*?"<>|]/g, "-");
@@ -240,10 +261,11 @@ async function principal() {
     return;
   }
   var a = document.createElement("a"); a.href = url; a.download = nome; document.body.appendChild(a); a.click();
-  mostrar("Gabarito baixado ✓", ped.i.length + " itens · " + nome);
+  var resumo = ped.i.length + " itens" + (juntados ? " (" + juntados + " retornáveis)" : "") + " · " + nome;
+  mostrar("Gabarito baixado ✓", resumo);
   var b = document.createElement("a"); b.className = "botao"; b.href = url; b.download = nome; b.textContent = "Baixar de novo"; $("acao").appendChild(b);
-  setTimeout(function () { window.close(); }, 1500);
-  setTimeout(function () { $("msg").textContent = ped.i.length + " itens · " + nome + " — pode fechar esta aba."; }, 2500);
+  fecharDepois(1500);
+  setTimeout(function () { $("msg").textContent = resumo + " — pode fechar esta aba."; }, 2500);
 }
 principal().catch(function (e) { mostrar("Não consegui gerar o gabarito", e && e.message ? e.message : String(e), true); });
 })();
