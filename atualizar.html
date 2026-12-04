@@ -38,6 +38,9 @@
 /*
   Página do botão "Atualizar estoque e cadastro" dos BIs da Boza.
   O botão do relatório abre esta página com os parâmetros no endereço (#g=workspace&d=modelo&t=Tabela1,Tabela2&n=Nome).
+  Opcionais: por padrão respeita a atualização incremental das tabelas (só relê os últimos dias, como o agendamento);
+  p=0 relê a tabela inteira (cuidado: em tabela incremental isso relê todo o histórico do ERP);
+  l=rótulo curto mostrado na tela (ex.: "compras e pedidos").
   Ela entra com a conta Microsoft de quem clicou (login oficial da Microsoft, OAuth 2.0 com PKCE, sem senha guardada aqui)
   e pede ao Power BI a atualização SÓ das tabelas informadas (API oficial "refreshes" com a lista de objetos).
   Só funciona para quem já tem permissão de atualizar o modelo no Power BI.
@@ -72,7 +75,8 @@ function lerPedido() {
   const h = location.hash.slice(1);
   if (h && h.includes('g=')) {
     const p = new URLSearchParams(h);
-    const pedido = {g: p.get('g'), d: p.get('d'), t: (p.get('t') || '').split(',').map(s => s.trim()).filter(Boolean), n: p.get('n') || 'relatório'};
+    const pedido = {g: p.get('g'), d: p.get('d'), t: (p.get('t') || '').split(',').map(s => s.trim()).filter(Boolean), n: p.get('n') || 'relatório',
+                    p: p.get('p') !== '0', l: p.get('l') || ''};
     sessionStorage.setItem(CHAVE_PEDIDO, JSON.stringify(pedido));
     return pedido;
   }
@@ -136,10 +140,11 @@ function traduzErro(status, texto) {
 async function atualizar(pedido, token) {
   const H = {Authorization: 'Bearer ' + token};
   const base = 'https://api.powerbi.com/v1.0/myorg/groups/' + encodeURIComponent(pedido.g) + '/datasets/' + encodeURIComponent(pedido.d) + '/refreshes';
-  mostra('Atualizando ' + pedido.t.join(' e ').toLowerCase() + '…', 'Pedindo ao Power BI (' + pedido.n + ').', 20, '');
+  const rotulo = pedido.l || pedido.t.join(' e ').toLowerCase();
+  mostra('Atualizando ' + rotulo + '…', 'Pedindo ao Power BI (' + pedido.n + ').', 20, '');
   const inicio = new Date();
   const r = await fetch(base, {method: 'POST', headers: Object.assign({'Content-Type': 'application/json'}, H),
-    body: JSON.stringify({type: 'Full', commitMode: 'transactional', applyRefreshPolicy: false, retryCount: 1,
+    body: JSON.stringify({type: 'Full', commitMode: 'transactional', applyRefreshPolicy: !!pedido.p, retryCount: 1,
                           objects: pedido.t.map(t => ({table: t}))})});
   if (r.status !== 202) {
     const txt = await r.text();
@@ -168,7 +173,7 @@ async function atualizar(pedido, token) {
       $('card').className = 'card ok';
       mostra('Pronto! Atualizado às ' + hora(new Date()),
         'Volte ao relatório e clique em ↻ Atualizar (barra de cima) para ver os dados novos.', 100,
-        pedido.t.join(', ') + ' · levou ' + seg + ' s. Esta aba fecha sozinha.');
+        (pedido.l || pedido.t.join(', ')) + ' · levou ' + seg + ' s. Esta aba fecha sozinha.');
       $('btnFechar').style.display = 'inline-block';
       setTimeout(() => window.close(), 8000);
       return;
@@ -179,7 +184,7 @@ async function atualizar(pedido, token) {
       return;
     }
     prog = Math.min(92, prog + 6);
-    mostra('Atualizando ' + pedido.t.join(' e ').toLowerCase() + '…', 'O Power BI está carregando os dados do ERP.', prog, seg + ' s');
+    mostra('Atualizando ' + rotulo + '…', 'O Power BI está carregando os dados do ERP.', prog, seg + ' s');
   }
   falha('A atualização está demorando mais que o normal.', 'Confira depois no relatório o horário da última atualização.');
 }
@@ -191,7 +196,7 @@ async function atualizar(pedido, token) {
       falha('Abra esta página pelo botão do relatório no Power BI.', '');
       return;
     }
-    mostra('Preparando…', 'Conectando à sua conta Microsoft.', 10, pedido.n + ' · ' + pedido.t.join(', '));
+    mostra('Preparando…', 'Conectando à sua conta Microsoft.', 10, pedido.n + ' · ' + (pedido.l || pedido.t.join(', ')));
     const token = await obterToken();
     if (!token) return; // foi para o login
     await atualizar(pedido, token);
