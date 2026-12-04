@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Atualizar BI · Boza</title>
+<style>
+  body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; background: #FBF2F3; color: #1F2937;
+         display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+  .card { width: 440px; max-width: 92vw; background: #fff; border: 1px solid #F0DADD; border-radius: 12px;
+          box-shadow: 0 6px 24px rgba(91, 31, 40, .10); overflow: hidden; }
+  .faixa { background: #C8102E; color: #fff; padding: 14px 20px; font-weight: 600; font-size: 15px; }
+  .corpo { padding: 20px; }
+  h1 { font-size: 18px; margin: 0 0 8px; color: #5B1F28; }
+  p { margin: 6px 0; font-size: 14px; line-height: 1.45; }
+  .pequeno { font-size: 12px; color: #6B7280; }
+  .barra { height: 8px; background: #F3E3E6; border-radius: 4px; overflow: hidden; margin: 14px 0 6px; }
+  .barra div { height: 100%; width: 8%; background: #B4283C; border-radius: 4px; transition: width .6s; }
+  .ok h1 { color: #2F855A; }  .ok .barra div { background: #2F855A; }
+  .erro h1 { color: #C8102E; } .erro .barra div { background: #C8102E; }
+  button { margin-top: 12px; background: #C8102E; color: #fff; border: 0; border-radius: 6px; padding: 8px 14px;
+           font-size: 13px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="card" id="card">
+  <div class="faixa">Boza · Atualizar BI</div>
+  <div class="corpo">
+    <h1 id="titulo">Preparando…</h1>
+    <p id="msg">Conectando à sua conta Microsoft.</p>
+    <div class="barra"><div id="prog"></div></div>
+    <p class="pequeno" id="det"></p>
+    <button id="btnFechar" style="display:none" onclick="window.close()">Fechar esta aba</button>
+  </div>
+</div>
+<script>
+/*
+  Página do botão "Atualizar estoque e cadastro" dos BIs da Boza.
+  O botão do relatório abre esta página com os parâmetros no endereço (#g=workspace&d=modelo&t=Tabela1,Tabela2&n=Nome).
+  Ela entra com a conta Microsoft de quem clicou (login oficial da Microsoft, OAuth 2.0 com PKCE, sem senha guardada aqui)
+  e pede ao Power BI a atualização SÓ das tabelas informadas (API oficial "refreshes" com a lista de objetos).
+  Só funciona para quem já tem permissão de atualizar o modelo no Power BI.
+*/
+const CLIENT_ID = 'a8f49be4-8023-4ad7-879a-8f5cdae5a40c';
+const TENANT = 'f9a2b1e3-24ff-4ab6-ac02-050d928fe968';
+const REDIRECT = location.origin + location.pathname;
+const ESCOPO = 'openid offline_access https://analysis.windows.net/powerbi/api/Dataset.ReadWrite.All';
+const AUTH = 'https://login.microsoftonline.com/' + TENANT + '/oauth2/v2.0';
+const CHAVE_TOKEN = 'boza_atualizar_token';
+const CHAVE_PEDIDO = 'boza_atualizar_pedido';
+
+const $ = id => document.getElementById(id);
+function mostra(titulo, msg, prog, det) {
+  $('titulo').textContent = titulo;
+  if (msg !== undefined) $('msg').textContent = msg;
+  if (prog !== undefined) $('prog').style.width = prog + '%';
+  if (det !== undefined) $('det').textContent = det;
+}
+function falha(msg, det) {
+  $('card').className = 'card erro';
+  mostra('Não foi possível atualizar', msg, 100, det || '');
+  $('btnFechar').style.display = 'inline-block';
+}
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const aleatorio = n => b64url(crypto.getRandomValues(new Uint8Array(n)));
+const hora = d => d.toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
+const espera = ms => new Promise(r => setTimeout(r, ms));
+
+// ---------- pedido (vem do botão no endereço #...) ----------
+function lerPedido() {
+  const h = location.hash.slice(1);
+  if (h && h.includes('g=')) {
+    const p = new URLSearchParams(h);
+    const pedido = {g: p.get('g'), d: p.get('d'), t: (p.get('t') || '').split(',').map(s => s.trim()).filter(Boolean), n: p.get('n') || 'relatório'};
+    sessionStorage.setItem(CHAVE_PEDIDO, JSON.stringify(pedido));
+    return pedido;
+  }
+  const salvo = sessionStorage.getItem(CHAVE_PEDIDO);
+  return salvo ? JSON.parse(salvo) : null;
+}
+
+// ---------- login (OAuth 2.0 + PKCE) ----------
+async function irParaLogin() {
+  const verifier = aleatorio(48);
+  const desafio = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  const estado = aleatorio(16);
+  sessionStorage.setItem('boza_pkce', JSON.stringify({verifier, estado}));
+  const q = new URLSearchParams({client_id: CLIENT_ID, response_type: 'code', redirect_uri: REDIRECT, response_mode: 'query',
+    scope: ESCOPO, code_challenge: desafio, code_challenge_method: 'S256', state: estado});
+  location.assign(AUTH + '/authorize?' + q.toString());
+}
+async function pedirToken(corpo) {
+  const r = await fetch(AUTH + '/token', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+    body: new URLSearchParams(Object.assign({client_id: CLIENT_ID, scope: ESCOPO}, corpo)).toString()});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error_description || j.error || ('HTTP ' + r.status));
+  const tok = {acesso: j.access_token, renovar: j.refresh_token, expira: Date.now() + (j.expires_in - 120) * 1000};
+  localStorage.setItem(CHAVE_TOKEN, JSON.stringify(tok));
+  return tok.acesso;
+}
+async function obterToken() {
+  const url = new URL(location.href);
+  if (url.searchParams.get('error')) {
+    throw new Error('Login recusado: ' + (url.searchParams.get('error_description') || url.searchParams.get('error')));
+  }
+  const code = url.searchParams.get('code');
+  if (code) {
+    const pk = JSON.parse(sessionStorage.getItem('boza_pkce') || '{}');
+    history.replaceState(null, '', REDIRECT);
+    if (!pk.verifier || url.searchParams.get('state') !== pk.estado) throw new Error('Resposta de login inválida. Clique de novo no botão do relatório.');
+    sessionStorage.removeItem('boza_pkce');
+    return pedirToken({grant_type: 'authorization_code', code, redirect_uri: REDIRECT, code_verifier: pk.verifier});
+  }
+  const tok = JSON.parse(localStorage.getItem(CHAVE_TOKEN) || 'null');
+  if (tok && tok.acesso && tok.expira > Date.now()) return tok.acesso;
+  if (tok && tok.renovar) {
+    try { return await pedirToken({grant_type: 'refresh_token', refresh_token: tok.renovar}); } catch (e) { /* cai no login */ }
+  }
+  await irParaLogin();
+  return null;
+}
+
+// ---------- atualização no Power BI ----------
+function traduzErro(status, texto) {
+  const t = (texto || '').toLowerCase();
+  if (t.includes('exceeded') || t.includes('limit') || t.includes('toomanyrequests') || status === 429)
+    return 'O Power BI já fez as 8 atualizações permitidas nas últimas 24 horas (o agendamento da madrugada conta como uma). Tente mais tarde.';
+  if (t.includes('already') || t.includes('in progress') || t.includes('inprogress') || status === 409)
+    return 'Já existe uma atualização deste relatório em andamento. Aguarde alguns minutos e clique de novo.';
+  if (status === 401 || status === 403)
+    return 'Sua conta não tem permissão para atualizar este modelo no Power BI (é preciso ser Admin, Membro ou Colaborador do workspace).';
+  if (status === 404) return 'O modelo do relatório não foi encontrado.';
+  return 'O Power BI respondeu com erro ' + status + '.';
+}
+async function atualizar(pedido, token) {
+  const H = {Authorization: 'Bearer ' + token};
+  const base = 'https://api.powerbi.com/v1.0/myorg/groups/' + encodeURIComponent(pedido.g) + '/datasets/' + encodeURIComponent(pedido.d) + '/refreshes';
+  mostra('Atualizando ' + pedido.t.join(' e ').toLowerCase() + '…', 'Pedindo ao Power BI (' + pedido.n + ').', 20, '');
+  const inicio = new Date();
+  const r = await fetch(base, {method: 'POST', headers: Object.assign({'Content-Type': 'application/json'}, H),
+    body: JSON.stringify({type: 'Full', commitMode: 'transactional', applyRefreshPolicy: false, retryCount: 1,
+                          objects: pedido.t.map(t => ({table: t}))})});
+  if (r.status !== 202) {
+    const txt = await r.text();
+    if (r.status === 401) localStorage.removeItem(CHAVE_TOKEN);
+    falha(traduzErro(r.status, txt), txt.slice(0, 300));
+    return;
+  }
+  let acompanhar = r.headers.get('Location');
+  if (!acompanhar) {
+    const id = r.headers.get('RequestId') || r.headers.get('x-ms-request-id');
+    if (id) acompanhar = base + '/' + id;
+  }
+  let prog = 30;
+  for (let i = 0; i < 200; i++) {
+    await espera(3000);
+    let d = null;
+    if (acompanhar) {
+      d = await fetch(acompanhar, {headers: H}).then(x => x.json()).catch(() => null);
+    } else {
+      const lista = await fetch(base + '?$top=1', {headers: H}).then(x => x.json()).catch(() => null);
+      d = lista && lista.value && lista.value[0];
+    }
+    const st = d && d.status;
+    const seg = Math.round((Date.now() - inicio) / 1000);
+    if (st === 'Completed') {
+      $('card').className = 'card ok';
+      mostra('Pronto! Atualizado às ' + hora(new Date()),
+        'Volte ao relatório e clique em ↻ Atualizar (barra de cima) para ver os dados novos.', 100,
+        pedido.t.join(', ') + ' · levou ' + seg + ' s. Esta aba fecha sozinha.');
+      $('btnFechar').style.display = 'inline-block';
+      setTimeout(() => window.close(), 8000);
+      return;
+    }
+    if (st === 'Failed' || st === 'Cancelled' || st === 'Disabled') {
+      const m = d && d.messages ? d.messages.filter(x => x.type === 'Error').map(x => x.message).join(' | ') : '';
+      falha('A atualização terminou com erro no Power BI.', m.slice(0, 400));
+      return;
+    }
+    prog = Math.min(92, prog + 6);
+    mostra('Atualizando ' + pedido.t.join(' e ').toLowerCase() + '…', 'O Power BI está carregando os dados do ERP.', prog, seg + ' s');
+  }
+  falha('A atualização está demorando mais que o normal.', 'Confira depois no relatório o horário da última atualização.');
+}
+
+(async function () {
+  try {
+    const pedido = lerPedido();
+    if (!pedido || !pedido.g || !pedido.d || !pedido.t.length) {
+      falha('Abra esta página pelo botão do relatório no Power BI.', '');
+      return;
+    }
+    mostra('Preparando…', 'Conectando à sua conta Microsoft.', 10, pedido.n + ' · ' + pedido.t.join(', '));
+    const token = await obterToken();
+    if (!token) return; // foi para o login
+    await atualizar(pedido, token);
+  } catch (e) {
+    falha(String(e.message || e), '');
+  }
+})();
+</script>
+</body>
+</html>
