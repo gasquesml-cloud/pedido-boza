@@ -134,14 +134,40 @@ function compactar(d) {
   return { t: d.titulo, r: d.rotulo, g: d.vendoPor, b: d.busca || "", o: d.aviso || "", x: x, p: d.periodo1 ? [d.periodo1, d.periodo2] : null, a: d.arquivo, c: c,
            l: d.linhas.map(function (l) { return [l.nome, l.nivel].concat(l.v.map(n)); }), s: d.total.map(n) };
 }
+function conta(f, linha) {
+  var A = linha[f[1]], B = linha[f[2]], r;
+  if (f[0] === 2) r = (typeof A === "number" && typeof B === "number") ? B - A : null;
+  else if (typeof A !== "number" || typeof B !== "number" || !(f[0] ? B : A)) r = null;
+  else r = f[0] ? A / B : (B - A) / A;
+  return r === null ? null : (r < 0 ? -1 : 1) * Math.round(Math.abs(r) * 1e7) / 1e7;
+}
+// formato por coluna (h linhas, q nomes, n níveis, d colunas): volta a ser linha por linha
+function engorda(k) {
+  if (!k || !k.d) return k;
+  if (k.d.length !== k.c.length || k.q.length !== k.h || (k.n && k.n.length !== k.h)) throw new Error("a tabela veio incompleta.");
+  var l = [], i, j;
+  for (i = 0; i < k.h; i++) l.push([]);
+  k.d.forEach(function (d) {
+    if (d.f) {
+      for (i = 0; i < k.h; i++) l[i].push(conta(d.f, l[i]));
+      for (j = 0, i = 0; j < d.e[0].length; j++) { i += d.e[0][j]; l[i][l[i].length - 1] = d.e[1][j]; }
+    } else {
+      if (d.v.length !== k.h) throw new Error("a tabela veio incompleta.");
+      for (i = 0; i < k.h; i++) l[i].push(d.m && d.v[i] !== null ? d.v[i] / d.m : d.v[i]);
+    }
+  });
+  k.l = l.map(function (x, i) { return [k.q[i], k.n ? +k.n[i] : 0].concat(x); });
+  return k;
+}
 function abrir(k, geradoEm) {
+  k = engorda(k);
   if (!k || !k.l || !k.l.length || !k.c) throw new Error("a tabela veio vazia.");
   k.l.forEach(function (x) { if (x.length !== k.c.length + 2) throw new Error("a tabela veio incompleta."); });
   var grupos = []; k.c.forEach(function (x) { var u = grupos[grupos.length - 1]; if (!u || u.nome !== x[0]) grupos.push(u = { nome: x[0], cols: [] }); u.cols.push({ nome: x[1], tipo: x[2] }); });
   return { titulo: k.t, rotulo: k.r, vendoPor: k.g, busca: k.b, periodo1: k.p && k.p[0], periodo2: k.p && k.p[1], arquivo: k.a, geradoEm: geradoEm, grupos: grupos,
            aviso: k.o, linhas: k.l.map(function (x, i) { return { nome: x[0], nivel: x[1], v: x.slice(2), cor: (k.x || {})[i] }; }), total: k.s };
 }
-raiz.exportaComparacao = { montar: montar, compactar: compactar, abrir: abrir };
+raiz.exportaComparacao = { montar: montar, compactar: compactar, abrir: abrir, engorda: engorda };
 if (typeof module !== "undefined") module.exports = raiz.exportaComparacao;
 })(typeof globalThis !== "undefined" ? globalThis : this);
 </script>
