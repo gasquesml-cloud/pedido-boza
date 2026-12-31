@@ -38,7 +38,7 @@ function zipar(arqs) {
   todos.forEach(function (x) { out.set(x, p); p += x.length; });
   return out;
 }
-var FMT = { texto: 0, moeda: 164, inteiro: 3, pct: 10, varpct: 165 };
+var FMT = { texto: 0, decimal: 4, moeda: 164, inteiro: 3, pct: 10, varpct: 165 };
 /* estilos: registra combinações e devolve o índice */
 function Estilos() {
   var fontes = [], fundos = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>'], bordas = ["<border/>"], xfs = [], mapa = {};
@@ -71,8 +71,8 @@ function montar(d) {
   }
   function faixa(r, alt, texto, o) { var s = E(o), x = ""; for (var c = 0; c < nC; c++) x += cel(c, r, c ? null : texto, s); linhas.push('<row r="' + r + '" ht="' + alt + '" customHeight="1">' + x + "</row>"); }
   faixa(1, 30, d.titulo, { b: 1, t: 16, c: "FFFFFF", f: VERM, i: 1 });
-  faixa(2, 19, d.periodo1 ? "Período 1: " + d.periodo1 + "     Período 2: " + d.periodo2 : "", { b: 1, c: ESC, f: CLARO, i: 1 });
-  faixa(3, 19, "Vendo por: " + d.vendoPor + (d.busca ? "     Busca: " + d.busca : "") + "     Gerado em " + d.geradoEm, { t: 9, c: "6B4A50", f: CLARO, i: 1 });
+  faixa(2, d.periodo1 ? 19 : 4, d.periodo1 ? "Período 1: " + d.periodo1 + "     Período 2: " + d.periodo2 : "", { b: 1, c: ESC, f: CLARO, i: 1 });
+  faixa(3, 19, "Vendo por: " + d.vendoPor + (d.busca ? "     Busca: " + d.busca : "") + "     Gerado em " + d.geradoEm + (d.aviso ? "     Atenção: " + d.aviso : ""), { t: 9, c: "6B4A50", f: CLARO, i: 1 });
   linhas.push('<row r="4" ht="8" customHeight="1"/>');
   // cabeçalho em dois andares
   var a = cel(0, 5, d.rotulo, E({ b: 1, c: "FFFFFF", f: ESC, i: 1 })), b = cel(0, 6, null, E({ b: 1, c: "FFFFFF", f: ESC, i: 1 }));
@@ -92,7 +92,7 @@ function montar(d) {
     var pai = temFilho && l.nivel === 0, base = { bb: ["hair", LINHA] };
     if (pai) { base.b = 1; base.f = CLARO; }
     prof = Math.max(prof, l.nivel);
-    var on = { i: Math.min(15, 1 + l.nivel * 2) }; for (var k in base) on[k] = base[k];
+    var on = { i: Math.min(15, 1 + l.nivel * 2) }; if (/^[0-9A-F]{6}$/i.test(l.cor || "")) on.c = l.cor.toUpperCase(); for (var k in base) if (!(k in on)) on[k] = base[k];
     linhas.push('<row r="' + r + '" ht="17" customHeight="1"' + (l.nivel ? ' outlineLevel="' + Math.min(7, l.nivel) + '"' : "") + ">" + cel(0, r, l.nome, E(on)) + valores(l.v, base) + "</row>");
     r++;
   });
@@ -106,7 +106,7 @@ function montar(d) {
     cf += '<conditionalFormatting sqref="' + ref + '"><cfRule type="cellIs" dxfId="0" priority="' + pr++ + '" operator="greaterThan"><formula>0</formula></cfRule><cfRule type="cellIs" dxfId="1" priority="' + pr++ + '" operator="lessThan"><formula>0</formula></cfRule></conditionalFormatting>';
   });
   var maior = d.linhas.reduce(function (m, l) { return Math.max(m, l.nome.length + l.nivel * 3); }, d.rotulo.length);
-  var larg = '<cols><col min="1" max="1" width="' + Math.min(55, Math.max(28, maior + 5)) + '" customWidth="1"/>' + cols.map(function (c, j) { var w = c.tipo === "moeda" ? 17 : c.tipo === "texto" ? 26 : c.tipo === "inteiro" ? 12 : c.tipo === "varpct" ? 13 : 11; return '<col min="' + (j + 2) + '" max="' + (j + 2) + '" width="' + w + '" customWidth="1"/>'; }).join("") + "</cols>";
+  var larg = '<cols><col min="1" max="1" width="' + Math.min(55, Math.max(28, maior + 5)) + '" customWidth="1"/>' + cols.map(function (c, j) { var w = c.tipo === "moeda" || c.tipo === "decimal" ? 17 : c.tipo === "texto" ? 26 : c.tipo === "inteiro" ? 12 : c.tipo === "varpct" ? 13 : 11; return '<col min="' + (j + 2) + '" max="' + (j + 2) + '" width="' + w + '" customWidth="1"/>'; }).join("") + "</cols>";
   var X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"', R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
   var sheet = X + "<worksheet " + NS + '><sheetPr><tabColor rgb="FF' + VERM + '"/><outlinePr summaryBelow="0"/><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:' + ult + r + '"/><sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane xSplit="1" ySplit="6" topLeftCell="B7" activePane="bottomRight" state="frozen"/><selection pane="bottomRight" activeCell="B7" sqref="B7"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"' + (prof ? ' outlineLevelRow="' + Math.min(7, prof) + '"' : "") + "/>" + larg + "<sheetData>" + linhas.join("") + "</sheetData>" + (temFilho ? "" : '<autoFilter ref="A6:' + ult + fimDados + '"/>') + '<mergeCells count="' + merges.length + '">' + merges.map(function (m) { return '<mergeCell ref="' + m + '"/>'; }).join("") + "</mergeCells>" + cf + '<pageMargins left="0.3" right="0.3" top="0.4" bottom="0.5" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;8Boza · Comparação&amp;R&amp;8Página &amp;P de &amp;N</oddFooter></headerFooter></worksheet>';
   var nomes = "<definedNames>" + (temFilho ? "" : "<definedName name=\"_xlnm._FilterDatabase\" localSheetId=\"0\" hidden=\"1\">'Comparação'!$A$6:$" + ult + "$" + fimDados + "</definedName>") + "<definedName name=\"_xlnm.Print_Titles\" localSheetId=\"0\">'Comparação'!$A:$A,'Comparação'!$5:$6</definedName></definedNames>";
@@ -118,13 +118,20 @@ function montar(d) {
     ["xl/worksheets/sheet1.xml", sheet], ["xl/styles.xml", E.xml()]]);
 }
 /* formato compacto que viaja no endereço:
-   {t:título, r:rótulo da 1ª coluna, g:vendo por, b:busca, p:[período 1, período 2], a:nome do arquivo,
+   {t:título, r:rótulo da 1ª coluna, g:vendo por, b:busca, p:[período 1, período 2], a:nome do arquivo, o:aviso, x:{linha: cor do nome},
     c:[[grupo, nome, tipo]], l:[[nome, nível, v1, v2...]], s:[total de cada coluna]} */
-var CASAS = { moeda: 100, inteiro: 1000, pct: 1e6, varpct: 1e6 };
+var CASAS = { moeda: 1e4, decimal: 1e4, inteiro: 1000, pct: 1e7, varpct: 1e7 };
 function compactar(d) {
   var tipos = [], c = []; d.grupos.forEach(function (g) { g.cols.forEach(function (x) { c.push([g.nome, x.nome, x.tipo]); tipos.push(x.tipo); }); });
-  function n(v, j) { return typeof v === "number" ? (isFinite(v) ? Math.round(v * (CASAS[tipos[j]] || 1e6)) / (CASAS[tipos[j]] || 1e6) : null) : (v === undefined || v === "" ? null : v); }
-  return { t: d.titulo, r: d.rotulo, g: d.vendoPor, b: d.busca || "", p: d.periodo1 ? [d.periodo1, d.periodo2] : null, a: d.arquivo, c: c,
+  function arred(x, m) { return (x < 0 ? -1 : 1) * Math.round(Math.abs(x) * m) / m; }
+  function n(v, j) {
+    if (typeof v !== "number") return v === undefined || v === "" ? null : v;
+    if (!isFinite(v)) return null;
+    var c = CASAS[tipos[j]] || 1e6, r = arred(v, c), t = { inteiro: 1, pct: 1e4, varpct: 1e4 }[tipos[j]] || 100, s = arred(v, t);
+    return arred(r, t) === s ? r : s;
+  }
+  var x = {}; d.linhas.forEach(function (l, i) { if (l.cor) x[i] = l.cor; });
+  return { t: d.titulo, r: d.rotulo, g: d.vendoPor, b: d.busca || "", o: d.aviso || "", x: x, p: d.periodo1 ? [d.periodo1, d.periodo2] : null, a: d.arquivo, c: c,
            l: d.linhas.map(function (l) { return [l.nome, l.nivel].concat(l.v.map(n)); }), s: d.total.map(n) };
 }
 function abrir(k, geradoEm) {
@@ -132,7 +139,7 @@ function abrir(k, geradoEm) {
   k.l.forEach(function (x) { if (x.length !== k.c.length + 2) throw new Error("a tabela veio incompleta."); });
   var grupos = []; k.c.forEach(function (x) { var u = grupos[grupos.length - 1]; if (!u || u.nome !== x[0]) grupos.push(u = { nome: x[0], cols: [] }); u.cols.push({ nome: x[1], tipo: x[2] }); });
   return { titulo: k.t, rotulo: k.r, vendoPor: k.g, busca: k.b, periodo1: k.p && k.p[0], periodo2: k.p && k.p[1], arquivo: k.a, geradoEm: geradoEm, grupos: grupos,
-           linhas: k.l.map(function (x) { return { nome: x[0], nivel: x[1], v: x.slice(2) }; }), total: k.s };
+           aviso: k.o, linhas: k.l.map(function (x, i) { return { nome: x[0], nivel: x[1], v: x.slice(2), cor: (k.x || {})[i] }; }), total: k.s };
 }
 raiz.exportaComparacao = { montar: montar, compactar: compactar, abrir: abrir };
 if (typeof module !== "undefined") module.exports = raiz.exportaComparacao;
@@ -143,6 +150,8 @@ if (typeof module !== "undefined") module.exports = raiz.exportaComparacao;
 (async function () {
   var msg = document.getElementById("msg");
   try {
+    // janela presa ao Power BI não pode baixar: avisa o botão, que abre a aba
+    if (window.origin === "null" && window.opener) { window.opener.postMessage("bozaExportar:presa", "*"); window.close(); return; }
     var m = /^#(z|j)=(.+)$/.exec(location.hash);
     if (!m) throw new Error("Abra esta página pelo botão Exportar do Power BI.");
     var s = m[2].replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "=";
