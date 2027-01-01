@@ -86,21 +86,25 @@ function montar(d) {
   var rc = r, st;
   linha(r, 24, cols.map(function (c, j) { return cel(j, r, c.nome, E({ b: 1, c: BR, f: ESC, i: j ? 0 : 1 })); }).join("")); r++;
   var es = cols.map(function (c, j) { return [0, 1].map(function (z) { var o = { n: FMT[c.tipo] || 0, bb: ["hair", LINHA] }; if (!j) o.i = 1; if (z) o.f = "FDF8F9"; return E(o); }); });
+  function total() { linha(r, 21, cols.map(function (c, j) { st = { n: FMT[c.tipo] || 0, b: 1, f: "F0DADD", c: ESC }; st[d.totalEmCima ? "bb" : "bt"] = ["medium", VERM]; if (!j) st.i = 1; return cel(j, r, d.total[j], E(st)); }).join("")); }
+  /* total em cima: fica logo abaixo dos nomes, congelado, e as setas do filtro vão na
+     linha dele, para ordenar ou filtrar sem tirar o total do lugar */
+  if (d.totalEmCima) { total(); rc = r; r++; }
   d.linhas.forEach(function (l, i) { linha(r, 17, l.map(function (v, j) { return cel(j, r, v, es[j][i % 2]); }).join("")); r++; });
-  var fim = r - 1;
-  linha(r, 21, cols.map(function (c, j) { st = { n: FMT[c.tipo] || 0, b: 1, f: "F0DADD", c: ESC, bt: ["medium", VERM] }; if (!j) st.i = 1; return cel(j, r, d.total[j], E(st)); }).join(""));
+  var fim = r - 1, ultL = d.totalEmCima ? fim : r, rn = d.totalEmCima ? rc - 1 : rc;
+  if (!d.totalEmCima) total();
   /* largura: o maior texto da coluna; no cabeçalho sobra lugar para a seta do filtro */
   var larg = "<cols>" + cols.map(function (c, j) {
     var m = tam(d.total[j], c.tipo) * 1.1; d.linhas.forEach(function (l) { m = Math.max(m, tam(l[j], c.tipo)); });
-    var w = Math.max(c.nome.length * 1.15 + 5, m * 1.08 + 2.5, j ? 9 : 14); if (j === 1) w = Math.max(34, w);
+    var w = Math.max(c.nome.length * 1.15 + 5, m * 1.08 + (d.totalEmCima ? 4.5 : 2.5), j ? 9 : 14); if (j === 1) w = Math.max(34, w);
     return '<col min="' + (j + 1) + '" max="' + (j + 1) + '" width="' + Math.min(70, w).toFixed(2) + '" customWidth="1"/>';
   }).join("") + "</cols>";
   var X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"', R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships", PR = "http://schemas.openxmlformats.org/package/2006/relationships", q = "'" + aba + "'!";
-  var sheet = X + "<worksheet " + NS + ' xmlns:r="' + R + '"><sheetPr><tabColor rgb="FF' + VERM + '"/><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:' + ult + r + '"/><sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane ySplit="' + rc + '" topLeftCell="A' + (rc + 1) + '" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A' + (rc + 1) + '" sqref="A' + (rc + 1) + '"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>' + larg + "<sheetData>" + linhas.join("") + "</sheetData>" + '<autoFilter ref="A' + rc + ":" + ult + fim + '"/><pageMargins left="0.3" right="0.3" top="0.4" bottom="0.5" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="' + (nC > 7 ? "landscape" : "portrait") + '" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;8Boza Supermercados · ' + esc(esc(d.titulo)).replace(/&amp;amp;/g, "&amp;amp;&amp;amp;") + " · Gerado em " + esc(d.geradoEm) + "&amp;R&amp;8Página &amp;P de &amp;N</oddFooter></headerFooter>" + (d.logo ? '<drawing r:id="rId1"/>' : "") + "</worksheet>";
+  var sheet = X + "<worksheet " + NS + ' xmlns:r="' + R + '"><sheetPr><tabColor rgb="FF' + VERM + '"/><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:' + ult + ultL + '"/><sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane ySplit="' + rc + '" topLeftCell="A' + (rc + 1) + '" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A' + (rc + 1) + '" sqref="A' + (rc + 1) + '"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>' + larg + "<sheetData>" + linhas.join("") + "</sheetData>" + '<autoFilter ref="A' + rc + ":" + ult + fim + '"/><pageMargins left="0.3" right="0.3" top="0.4" bottom="0.5" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="' + (nC > 7 ? "landscape" : "portrait") + '" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;8Boza Supermercados · ' + esc(esc(d.titulo)).replace(/&amp;amp;/g, "&amp;amp;&amp;amp;") + " · Gerado em " + esc(d.geradoEm) + "&amp;R&amp;8Página &amp;P de &amp;N</oddFooter></headerFooter>" + (d.logo ? '<drawing r:id="rId1"/>' : "") + "</worksheet>";
   var EMU = 9525, arqs = [
     ["[Content_Types].xml", X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + (d.logo ? '<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>' : "") + "</Types>"],
     ["_rels/.rels", X + '<Relationships xmlns="' + PR + '"><Relationship Id="rId1" Type="' + R + '/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
-    ["xl/workbook.xml", X + "<workbook " + NS + ' xmlns:r="' + R + '"><sheets><sheet name="' + esc(aba) + '" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">' + esc(q) + "$A$" + rc + ":$" + ult + "$" + fim + '</definedName><definedName name="_xlnm.Print_Titles" localSheetId="0">' + esc(q) + "$" + rc + ":$" + rc + "</definedName></definedNames></workbook>"],
+    ["xl/workbook.xml", X + "<workbook " + NS + ' xmlns:r="' + R + '"><sheets><sheet name="' + esc(aba) + '" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">' + esc(q) + "$A$" + rc + ":$" + ult + "$" + fim + '</definedName><definedName name="_xlnm.Print_Titles" localSheetId="0">' + esc(q) + "$" + rn + ":$" + rc + "</definedName></definedNames></workbook>"],
     ["xl/_rels/workbook.xml.rels", X + '<Relationships xmlns="' + PR + '"><Relationship Id="rId1" Type="' + R + '/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="' + R + '/styles" Target="styles.xml"/></Relationships>'],
     ["xl/worksheets/sheet1.xml", sheet], ["xl/styles.xml", E.xml()]];
   if (d.logo) {
@@ -113,7 +117,7 @@ function montar(d) {
   return zipar(arqs);
 }
 /* Formato que viaja no endereço, por coluna:
-   {t:título, u:subtítulo, i:[[rótulo, valor]], a:nome do arquivo, o:aviso, g:logo em base64, h:nº de linhas, c:[[nome, tipo, m, [valores]]], s:[totais]}
+   {t:título, u:subtítulo, i:[[rótulo, valor]], a:nome do arquivo, o:aviso, g:logo em base64, p:1 se o total vai em cima, h:nº de linhas, c:[[nome, tipo, m, [valores]]], s:[totais]}
    m: os números vão multiplicados por m, sem vírgula. */
 var CASAS = { inteiro: 1000, decimal: 1e4, moeda: 1e4, pct: 1e7 }, TELA = { inteiro: 1, decimal: 100, moeda: 100, pct: 1e4 };
 function arred(x, m) { return (x < 0 ? -1 : 1) * Math.round(Math.abs(x) * m); }
@@ -125,7 +129,7 @@ function num(v, tipo) { /* nunca um centavo diferente da tela */
   return arred(r, t) / t === s ? r : s;
 }
 function compactar(d) {
-  return { t: d.titulo, u: d.subtitulo, i: d.filtros, a: d.arquivo, o: d.aviso || "", g: d.logo64 || "", h: d.linhas.length, s: d.total.map(function (v, j) { return num(v, d.colunas[j].tipo); }),
+  return { t: d.titulo, u: d.subtitulo, i: d.filtros, a: d.arquivo, o: d.aviso || "", g: d.logo64 || "", p: d.totalEmCima ? 1 : 0, h: d.linhas.length, s: d.total.map(function (v, j) { return num(v, d.colunas[j].tipo); }),
     c: d.colunas.map(function (c, j) {
       var v = d.linhas.map(function (l) { return num(l[j], c.tipo); }), m = 0;
       if (CASAS[c.tipo]) [1, 10, 100, 1e3, 1e4, 1e5, 1e6, 1e7].some(function (k) { return (m = v.every(function (x) { return typeof x !== "number" || Math.abs(x * k - Math.round(x * k)) < 1e-6; }) ? k : 0); });
@@ -136,7 +140,7 @@ function abrir(k, geradoEm) {
   if (!k || !k.c || !k.c.length || !k.h) throw new Error("a tabela veio vazia.");
   k.c.forEach(function (c) { if (c[3].length !== k.h) throw new Error("a tabela veio incompleta."); });
   var l = [], i; for (i = 0; i < k.h; i++) l.push(k.c.map(function (c) { var x = c[3][i]; return c[2] && typeof x === "number" ? x / c[2] : x; }));
-  return { titulo: k.t, subtitulo: k.u, filtros: k.i, arquivo: k.a, aviso: k.o, geradoEm: geradoEm, colunas: k.c.map(function (c) { return { nome: c[0], tipo: c[1] }; }), linhas: l, total: k.s,
+  return { titulo: k.t, subtitulo: k.u, filtros: k.i, arquivo: k.a, aviso: k.o, totalEmCima: !!k.p, geradoEm: geradoEm, colunas: k.c.map(function (c) { return { nome: c[0], tipo: c[1] }; }), linhas: l, total: k.s,
     logo: k.g ? Uint8Array.from(atob(k.g), function (x) { return x.charCodeAt(0); }) : null };
 }
 raiz.exportaTabela = { montar: montar, compactar: compactar, abrir: abrir };

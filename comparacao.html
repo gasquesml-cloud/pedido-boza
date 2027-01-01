@@ -88,6 +88,10 @@ function montar(d) {
   linhas.push('<row r="5" ht="20" customHeight="1">' + a + "</row>", '<row r="6" ht="20" customHeight="1">' + b + "</row>");
   var r = 7, prof = 0, temFilho = d.linhas.some(function (l) { return l.nivel > 0; });
   function valores(v, base) { return cols.map(function (c, j) { var o = { n: FMT[c.tipo] || 0, i: 1 }; for (var k in base) o[k] = base[k]; if (ini.indexOf(j) >= 0) o.bl = ["thin", LINHA]; return cel(j + 1, r, v[j], E(o)); }).join(""); }
+  function total() { var bt = { b: 1, f: "F0DADD", c: ESC }, ot = { i: 1 }; bt[d.totalEmCima ? "bb" : "bt"] = ["medium", VERM]; for (var q in bt) ot[q] = bt[q];
+    linhas.push('<row r="' + r + '" ht="21" customHeight="1">' + cel(0, r, "Total", E(ot)) + valores(d.total, bt) + "</row>"); }
+  // total em cima: congelado debaixo dos nomes, com as setas do filtro na linha dele, para ordenar sem tirá-lo do lugar
+  var rf = 6; if (d.totalEmCima) { total(); rf = 7; r++; }
   d.linhas.forEach(function (l) {
     var pai = temFilho && l.nivel === 0, base = { bb: ["hair", LINHA] };
     if (pai) { base.b = 1; base.f = CLARO; }
@@ -96,8 +100,7 @@ function montar(d) {
     linhas.push('<row r="' + r + '" ht="17" customHeight="1"' + (l.nivel ? ' outlineLevel="' + Math.min(7, l.nivel) + '"' : "") + ">" + cel(0, r, l.nome, E(on)) + valores(l.v, base) + "</row>");
     r++;
   });
-  var fimDados = r - 1, bt = { b: 1, f: "F0DADD", c: ESC, bt: ["medium", VERM] }, ot = { i: 1 }; for (var q in bt) ot[q] = bt[q];
-  linhas.push('<row r="' + r + '" ht="21" customHeight="1">' + cel(0, r, "Total", E(ot)) + valores(d.total, bt) + "</row>");
+  var fimDados = r - 1; if (d.totalEmCima) r--; else total();
   // variação: verde para alta, vermelho para queda
   var cf = "", pr = 1;
   cols.forEach(function (c, j) {
@@ -116,8 +119,8 @@ function montar(d) {
   }
   var larg = '<cols><col min="1" max="1" width="' + Math.min(55, Math.max(28, maior + 5)) + '" customWidth="1"/>' + cols.map(function (c, j) { return '<col min="' + (j + 2) + '" max="' + (j + 2) + '" width="' + largura(c, j) + '" customWidth="1"/>'; }).join("") + "</cols>";
   var X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"', R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-  var sheet = X + "<worksheet " + NS + '><sheetPr><tabColor rgb="FF' + VERM + '"/><outlinePr summaryBelow="0"/><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:' + ult + r + '"/><sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane xSplit="1" ySplit="6" topLeftCell="B7" activePane="bottomRight" state="frozen"/><selection pane="bottomRight" activeCell="B7" sqref="B7"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"' + (prof ? ' outlineLevelRow="' + Math.min(7, prof) + '"' : "") + "/>" + larg + "<sheetData>" + linhas.join("") + "</sheetData>" + (temFilho ? "" : '<autoFilter ref="A6:' + ult + fimDados + '"/>') + '<mergeCells count="' + merges.length + '">' + merges.map(function (m) { return '<mergeCell ref="' + m + '"/>'; }).join("") + "</mergeCells>" + cf + '<pageMargins left="0.3" right="0.3" top="0.4" bottom="0.5" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;8Boza · Comparação&amp;R&amp;8Página &amp;P de &amp;N</oddFooter></headerFooter></worksheet>';
-  var nomes = "<definedNames>" + (temFilho ? "" : "<definedName name=\"_xlnm._FilterDatabase\" localSheetId=\"0\" hidden=\"1\">'Comparação'!$A$6:$" + ult + "$" + fimDados + "</definedName>") + "<definedName name=\"_xlnm.Print_Titles\" localSheetId=\"0\">'Comparação'!$A:$A,'Comparação'!$5:$6</definedName></definedNames>";
+  var sheet = X + "<worksheet " + NS + '><sheetPr><tabColor rgb="FF' + VERM + '"/><outlinePr summaryBelow="0"/><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:' + ult + r + '"/><sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane xSplit="1" ySplit="' + rf + '" topLeftCell="B' + (rf + 1) + '" activePane="bottomRight" state="frozen"/><selection pane="bottomRight" activeCell="B' + (rf + 1) + '" sqref="B' + (rf + 1) + '"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"' + (prof ? ' outlineLevelRow="' + Math.min(7, prof) + '"' : "") + "/>" + larg + "<sheetData>" + linhas.join("") + "</sheetData>" + (temFilho ? "" : '<autoFilter ref="A' + rf + ':' + ult + fimDados + '"/>') + '<mergeCells count="' + merges.length + '">' + merges.map(function (m) { return '<mergeCell ref="' + m + '"/>'; }).join("") + "</mergeCells>" + cf + '<pageMargins left="0.3" right="0.3" top="0.4" bottom="0.5" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;8Boza · Comparação&amp;R&amp;8Página &amp;P de &amp;N</oddFooter></headerFooter></worksheet>';
+  var nomes = "<definedNames>" + (temFilho ? "" : "<definedName name=\"_xlnm._FilterDatabase\" localSheetId=\"0\" hidden=\"1\">'Comparação'!$A$" + rf + ":$" + ult + "$" + fimDados + "</definedName>") + "<definedName name=\"_xlnm.Print_Titles\" localSheetId=\"0\">'Comparação'!$A:$A,'Comparação'!$5:$" + rf + "</definedName></definedNames>";
   return zipar([
     ["[Content_Types].xml", X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
     ["_rels/.rels", X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + R + '/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
@@ -126,7 +129,7 @@ function montar(d) {
     ["xl/worksheets/sheet1.xml", sheet], ["xl/styles.xml", E.xml()]]);
 }
 /* formato compacto que viaja no endereço:
-   {t:título, r:rótulo da 1ª coluna, g:vendo por, b:busca, p:[período 1, período 2], a:nome do arquivo, o:aviso, x:{linha: cor do nome},
+   {t:título, r:rótulo da 1ª coluna, g:vendo por, b:busca, p:[período 1, período 2], a:nome do arquivo, o:aviso, z:1 se o total vai em cima, x:{linha: cor do nome},
     c:[[grupo, nome, tipo]], l:[[nome, nível, v1, v2...]], s:[total de cada coluna]} */
 var CASAS = { moeda: 1e4, decimal: 1e4, inteiro: 1000, pct: 1e7, varpct: 1e7 };
 function compactar(d) {
@@ -139,7 +142,7 @@ function compactar(d) {
     return arred(r, t) === s ? r : s;
   }
   var x = {}; d.linhas.forEach(function (l, i) { if (l.cor) x[i] = l.cor; });
-  return { t: d.titulo, r: d.rotulo, g: d.vendoPor, b: d.busca || "", o: d.aviso || "", x: x, p: d.periodo1 ? [d.periodo1, d.periodo2] : null, a: d.arquivo, c: c,
+  return { t: d.titulo, r: d.rotulo, g: d.vendoPor, b: d.busca || "", o: d.aviso || "", x: x, p: d.periodo1 ? [d.periodo1, d.periodo2] : null, z: d.totalEmCima ? 1 : 0, a: d.arquivo, c: c,
            l: d.linhas.map(function (l) { return [l.nome, l.nivel].concat(l.v.map(n)); }), s: d.total.map(n) };
 }
 function conta(f, linha) {
@@ -173,7 +176,7 @@ function abrir(k, geradoEm) {
   k.l.forEach(function (x) { if (x.length !== k.c.length + 2) throw new Error("a tabela veio incompleta."); });
   var grupos = []; k.c.forEach(function (x) { var u = grupos[grupos.length - 1]; if (!u || u.nome !== x[0]) grupos.push(u = { nome: x[0], cols: [] }); u.cols.push({ nome: x[1], tipo: x[2] }); });
   return { titulo: k.t, rotulo: k.r, vendoPor: k.g, busca: k.b, periodo1: k.p && k.p[0], periodo2: k.p && k.p[1], arquivo: k.a, geradoEm: geradoEm, grupos: grupos,
-           aviso: k.o, linhas: k.l.map(function (x, i) { return { nome: x[0], nivel: x[1], v: x.slice(2), cor: (k.x || {})[i] }; }), total: k.s };
+           aviso: k.o, totalEmCima: !!k.z, linhas: k.l.map(function (x, i) { return { nome: x[0], nivel: x[1], v: x.slice(2), cor: (k.x || {})[i] }; }), total: k.s };
 }
 raiz.exportaComparacao = { montar: montar, compactar: compactar, abrir: abrir, engorda: engorda };
 if (typeof module !== "undefined") module.exports = raiz.exportaComparacao;
